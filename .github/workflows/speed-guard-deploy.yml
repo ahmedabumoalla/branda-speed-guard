@@ -1,0 +1,27 @@
+name: Speed guard after deployment
+# حارس السرعة, layer 2: started by the watch when the live site moves to a new production deployment (or by hand).
+# Opens the main public pages in Lighthouse on a throttled mobile profile. Alerts on WhatsApp and by this run
+# failing when a page passes its budget. It never rolls back: that decision stays with the owner
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: speed-guard-deploy
+  cancel-in-progress: true
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lighthouse
+        run: npm install --no-save --no-audit --no-fund lighthouse@12.8.2
+      - name: Measure the pages
+        run: node scripts/speed-guard/lighthouse.mjs
+        env:
+          LIGHTHOUSE_BIN: node_modules/.bin/lighthouse
+          SPEED_GUARD_WA_API_URL: ${{ secrets.SPEED_GUARD_WA_API_URL }}
+          SPEED_GUARD_WA_INSTANCE: ${{ secrets.SPEED_GUARD_WA_INSTANCE }}
+          SPEED_GUARD_WA_TOKEN: ${{ secrets.SPEED_GUARD_WA_TOKEN }}
+          SPEED_GUARD_WA_TO: ${{ secrets.SPEED_GUARD_WA_TO }}

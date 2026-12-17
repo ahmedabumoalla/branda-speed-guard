@@ -1,0 +1,56 @@
+name: Speed guard watch
+# حارس السرعة, layer 3: every ten minutes, time the public pages and the catalogue (which reads the database) on the
+# live site, alert once on WhatsApp and by this run failing when a page type is slow three runs in a row, then once
+# when it recovers. GET requests only, from GitHub, so it keeps working when the platform itself is down
+# GitHub drops most ten-minute schedules. Each run repeats the round every ten minutes for 340 minutes, then starts
+# the next run; the hourly schedule only restarts a broken chain
+# The same loop notices a new production deployment and starts the Lighthouse run (speed-guard-deploy.yml)
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '13 * * * *'
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: speed-guard-watch
+  cancel-in-progress: false
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Last state
+        uses: actions/cache/restore@v4
+        with:
+          path: .speed-guard-state
+          key: speed-guard-state-${{ github.run_id }}
+          restore-keys: speed-guard-state-
+      # GitHub switches a scheduled workflow off after 60 days without a commit. Enabling it again resets that clock
+      - name: Stay enabled
+        continue-on-error: true
+        run: gh workflow enable speed-guard-watch.yml --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Time the pages
+        run: node scripts/speed-guard/watch.mjs
+        env:
+          SPEED_GUARD_LOOP_MINUTES: '340'
+          GITHUB_TOKEN: ${{ github.token }}
+          SPEED_GUARD_WA_API_URL: ${{ secrets.SPEED_GUARD_WA_API_URL }}
+          SPEED_GUARD_WA_INSTANCE: ${{ secrets.SPEED_GUARD_WA_INSTANCE }}
+          SPEED_GUARD_WA_TOKEN: ${{ secrets.SPEED_GUARD_WA_TOKEN }}
+          SPEED_GUARD_WA_TO: ${{ secrets.SPEED_GUARD_WA_TO }}
+      - name: Keep state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .speed-guard-state
+          key: speed-guard-state-${{ github.run_id }}
+      # The next run starts as this one ends; a run already waiting in the group takes its place, never two at once
+      - name: Start the next watch
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        run: gh workflow run speed-guard-watch.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
