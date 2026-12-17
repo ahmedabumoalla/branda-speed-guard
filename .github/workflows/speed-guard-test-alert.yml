@@ -1,0 +1,20 @@
+name: Speed guard trial alert
+# حارس السرعة: sends one trial WhatsApp alert, by hand only, to prove the alert settings deliver.
+# Run it only on the owner's word. The run fails when the message is not accepted
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Send one trial alert
+        run: node scripts/speed-guard/test-alert.mjs
+        env:
+          SPEED_GUARD_WA_API_URL: ${{ secrets.SPEED_GUARD_WA_API_URL }}
+          SPEED_GUARD_WA_INSTANCE: ${{ secrets.SPEED_GUARD_WA_INSTANCE }}
+          SPEED_GUARD_WA_TOKEN: ${{ secrets.SPEED_GUARD_WA_TOKEN }}
+          SPEED_GUARD_WA_TO: ${{ secrets.SPEED_GUARD_WA_TO }}
